@@ -17,6 +17,16 @@ test('entrypoint resolves explicit file and directory inputs without writing in 
   assert.throws(() => resolveOptions(['--input', snapshot, '--output', root], {}), /source/);
 });
 
+test('output paths cannot overwrite copied sources or recurse into their own destination', async () => {
+  const { resolveOptions } = await import('../main.ts');
+  for (const relative of ['dashboard', 'dashboard/nested', 'screenshots', 'screenshots/nested']) {
+    assert.throws(() => resolveOptions(['--input', snapshot, '--output', join(root, relative)], {}), /source/, relative);
+  }
+  if (process.platform === 'linux') {
+    assert.throws(() => resolveOptions(['--input', snapshot, '--output', '/proc/self/cwd/dashboard/nested'], {}), /source/, 'symlink ancestor alias');
+  }
+});
+
 test('board data script preserves all ranking numbers and escapes script-sensitive characters', async () => {
   const { dataScript } = await import('../main.ts');
   const data = { rows: [{ slug: 'example', name: '</script><script>bad()</script>', implied_value_usd: 123, launch_odds: 0.5 }] };

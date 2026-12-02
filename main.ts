@@ -1,10 +1,25 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve, relative } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildRadar } from './lib/model.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
+function physicalPath(path: string): string {
+  if (existsSync(path)) return realpathSync(path);
+  const parent = dirname(path);
+  return parent === path ? path : join(physicalPath(parent), relative(parent, path));
+}
+function protectSources(output: string) {
+  const target = physicalPath(resolve(output)), source = physicalPath(ROOT);
+  const within = (parent: string, child: string) => {
+    const rel = relative(parent, child);
+    return rel === '' || (rel !== '..' && !rel.startsWith('..' + sep) && !rel.startsWith(sep));
+  };
+  if (within(target, source) || ['dashboard', 'screenshots'].some(name => within(physicalPath(join(ROOT, name)), target))) {
+    throw new Error('Output cannot overlap the source directory or copied source folders');
+  }
+}
 export function resolveOptions(args: string[], env: Record<string, string | undefined>) {
   let input = env.MAKEFUN_INPUT_DIR ?? '/input';
   let output = env.MAKEFUN_OUTPUT_DIR ?? '/output';
@@ -19,7 +34,7 @@ export function resolveOptions(args: string[], env: Record<string, string | unde
   }
   input = resolve(input); output = resolve(output);
   if (existsSync(input) && statSync(input).isDirectory()) input = join(input, 'snapshot.json');
-  if (output === ROOT || relative(output, ROOT).split('/')[0] !== '..') throw new Error('Output cannot replace the source directory or its ancestors');
+  protectSources(output);
   return { input, output, prepare };
 }
 export function dataScript(data: unknown): string {
@@ -35,6 +50,7 @@ function copyTree(from: string, to: string) {
   }
 }
 export function generate(options: ReturnType<typeof resolveOptions>) {
+  protectSources(options.output);
   const snapshot = JSON.parse(readFileSync(options.input, 'utf8'));
   const radar = buildRadar(snapshot);
   mkdirSync(options.output, { recursive: true, mode: 0o755 });
