@@ -20,7 +20,7 @@ Or use the grader defaults, `/input/snapshot.json` and `/output`:
 node main.ts
 ```
 
-`MAKEFUN_INPUT_DIR` and `MAKEFUN_OUTPUT_DIR` also set the paths. Open `output/dashboard/index.html` directly in a browser. The output contains `board.json`, `data.js`, the local dashboard, three committed screenshots and canonical `dossier.json` from the kit's unmodified `vendor/makefun-board.ts`.
+`MAKEFUN_INPUT_DIR` and `MAKEFUN_OUTPUT_DIR` also set the paths. Open `output/dashboard/index.html` directly in a browser. The output contains `board.json`, `data.js`, the local dashboard, four committed screenshots and canonical `dossier.json` from the kit's unmodified `vendor/makefun-board.ts`.
 
 For development before capturing screenshots, `--prepare` writes the board and dashboard without a dossier. Capture the real page at 1440×900, then run the normal command to assemble the final package. The grader uses the normal command and the committed screenshots; it needs no browser.
 
@@ -32,7 +32,10 @@ For development before capturing screenshots, `--prepare` writes the board and d
 - All six candidate terms tested in each stage, including deterministic hash noise. The audit shows rejected terms, not only the final model.
 - Three descriptive priced peers and a nine-step category checklist for each ranked protocol.
 - An explicit capital / propensity / duration scenario, including gas, swap/bridge reserve, opportunity cost, net scenario EV and net per active hour.
-- Search, chain and category filters, sorting, pagination, detail views and complete model provenance.
+- Search, chain and category filters, clickable sortable headers, full scrollable ledgers, detail views and complete model provenance.
+- Two- or three-protocol comparisons, optional persistent pins and pinned-first ordering.
+- Command palette with `/`, Ctrl+K or Cmd+K, and filtered offline CSV export.
+- A real 128-point leave-one-out calibration scatter, four TVL-band comparisons and four screenshot views.
 
 ## What the numbers mean
 
@@ -50,7 +53,7 @@ Pass the kit snapshot explicitly so tests work from any checkout:
 RADAR_SNAPSHOT=/path/to/kit/input/snapshot.json node --test test/*.test.ts
 ```
 
-The tests cover complete lane accounting, parent/wrapper exclusion, token-evidence edge cases, feature engineering, training/validation outputs, ranking schema, nine-step cost reconciliation, CLI paths and data-script parity. Development browser checks additionally exercised all 178 details, all four lanes, search, pagination, scenario arithmetic and absence of network requests.
+The tests cover complete lane accounting, parent/wrapper exclusion, token-evidence edge cases, features, held-out metrics and calibration points, ranking schema, cost reconciliation, CLI paths and data-script parity. Development browser checks exercised all 178 details, all four lanes, sortable headers, pins, two- and three-way compare, keyboard navigation, downloaded CSV contents, scenario parity and absence of external network requests.
 
 ## License
 

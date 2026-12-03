@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import type { Snapshot } from '../lib/model.ts';
 
 const snapshotPath = process.env.RADAR_SNAPSHOT ?? '/home/lyra/projects/makefun/kits/token-radar-01/token-radar-01-kit/input/snapshot.json';
-const snapshot = JSON.parse(readFileSync(snapshotPath, 'utf8'));
+const snapshot: Snapshot = JSON.parse(readFileSync(snapshotPath, 'utf8'));
 const loadModel = () => import('../lib/model.ts');
 
 test('partitions the sealed universe exactly once and retains all 40 watchlist subjects', async () => {
@@ -78,7 +79,8 @@ test('features use snapshot dates and training age fallback, with deterministic 
   assert.ok(f.noise >= -1 && f.noise <= 1);
 });
 
-let radarPromise;
+type Radar = ReturnType<typeof import('../lib/model.ts').buildRadar>;
+let radarPromise: Promise<Radar> | undefined;
 const radar = () => radarPromise ??= loadModel().then(m => m.buildRadar(snapshot));
 
 test('empirical model builds a finite 178-row ranking with complete plans and genuine held-out audits', async () => {
@@ -90,7 +92,7 @@ test('empirical model builds a finite 178-row ranking with complete plans and ge
   assert.ok(result.models.value.wf.med_mult < result.models.value.starter.wf.med_mult);
   assert.ok(result.models.odds.cv.auc > 0.65);
   assert.ok(result.models.odds.wf.auc > 0.6);
-  for (const stage of ['value', 'odds']) {
+  for (const stage of ['value', 'odds'] as const) {
     const m = result.models[stage];
     assert.equal(m.audits.find(x => x.term === 'noise').kept, false);
     assert.ok(m.audits.length >= 6);
@@ -107,8 +109,46 @@ test('empirical model builds a finite 178-row ranking with complete plans and ge
     assert.ok(row.launch_odds >= 0.05 && row.launch_odds <= 0.95);
     assert.equal(row.farm_steps.length, 9);
     assert.equal(row.peers.length, 3);
-    assert.ok(row.peers.every(x => x.mcap_usd > 0 && x.slug !== row.slug));
+    assert.ok(row.peers.every(x => (x.mcap_usd ?? 0) > 0 && x.slug !== row.slug));
     assert.ok(row.value_low_usd <= row.conditional_value_usd && row.value_high_usd >= row.conditional_value_usd);
+  }
+});
+
+test('calibration exports all 128 held-out predictions with errors matching the model audit', async () => {
+  const result = await radar();
+  const points = result.calibration?.points;
+  assert.ok(Array.isArray(points), 'calibration points must be exported');
+  assert.equal(points.length, 128);
+  assert.equal(new Set(points.map(p => p.slug)).size, 128);
+  const errors = points.map(p => {
+    const source = snapshot.protocols.find(s => s.slug === p.slug);
+    assert.ok(source, 'calibration peer exists in snapshot');
+    assert.equal(p.actual_mcap_usd, source.mcap_usd);
+    assert.equal(p.tvl_usd, source.tvl_usd);
+    assert.ok(p.loo_pred_usd > 0 && p.starter_pred_usd > 0);
+    return Math.log(p.actual_mcap_usd / p.loo_pred_usd);
+  });
+  const rmse = Math.sqrt(errors.reduce((sum, e) => sum + e * e, 0) / errors.length);
+  assert.ok(Math.abs(rmse - result.models.value.cv.rmse) < 1e-10, 'scatter must use out-of-sample predictions');
+  const medianMiss = (key: 'loo_pred_usd' | 'starter_pred_usd') => {
+    const misses = points.map(p => Math.max(p[key] / p.actual_mcap_usd, p.actual_mcap_usd / p[key])).sort((a, b) => a - b);
+    return Math.sqrt(misses[63] * misses[64]);
+  };
+  assert.ok(Math.abs(medianMiss('loo_pred_usd') - result.models.value.cv.med_mult) < 1e-10);
+  assert.ok(Math.abs(medianMiss('starter_pred_usd') - result.models.value.starter.cv.med_mult) < 1e-10);
+});
+
+test('four calibration TVL bands reconcile to every priced peer without altering baseline ranks', async () => {
+  const result = await radar();
+  assert.equal(result.calibration?.bands.length, 4);
+  assert.equal(result.calibration.bands.reduce((n, b) => n + b.count, 0), 128);
+  assert.deepEqual(result.rows.slice(0, 2).map(p => p.slug), ['veda', 'steakhouse-financial']);
+  assert.deepEqual(['HIGH CONVICTION', 'SELECTIVE', 'MONITOR', 'SKIP'].map(v => result.rows.filter(p => p.farm.verdict === v).length), [16, 67, 61, 34]);
+  for (const b of result.calibration.bands) {
+    assert.ok(b.meridian_med_mult !== null && b.meridian_med_mult >= 1);
+    assert.ok(b.starter_med_mult !== null && b.starter_med_mult >= 1);
+    const matches = result.calibration.points.filter(p => p.tvl_usd >= b.min_tvl_usd && (b.max_tvl_usd === null || p.tvl_usd < b.max_tvl_usd));
+    assert.equal(matches.length, b.count);
   }
 });
 

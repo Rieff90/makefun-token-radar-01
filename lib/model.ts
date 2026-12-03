@@ -214,8 +214,23 @@ export function buildRadar(snapshot: Snapshot) {
   }).sort((a, b) => b.implied_value_usd - a.implied_value_usd || bySlug(a, b));
   rows.forEach((r, i) => r.rank = i + 1);
   const stripResidual = (m: any) => { const { residuals, ...rest } = m; return rest; };
+  const points = priced.map((p, i) => ({
+    slug: p.slug, name: p.name, category: p.category, tvl_usd: p.tvl_usd,
+    actual_mcap_usd: p.mcap_usd!,
+    loo_pred_usd: Math.exp(Math.log(p.mcap_usd!) - valueEval.cv.residuals[i]),
+    starter_pred_usd: Math.exp(starter(p)),
+  }));
+  const cuts = [0, 25000000, 100000000, 500000000, Infinity];
+  const bands = cuts.slice(0, -1).map((lo, i) => {
+    const members = points.filter(p => p.tvl_usd >= lo && p.tvl_usd < cuts[i + 1]);
+    const miss = (key: 'loo_pred_usd' | 'starter_pred_usd') => members.length
+      ? Math.exp(quantile(members.map(p => Math.abs(Math.log(p.actual_mcap_usd / p[key]))), 0.5)) : null;
+    return { label: ['<$25M', '$25M–$100M', '$100M–$500M', '≥$500M'][i],
+      min_tvl_usd: lo, max_tvl_usd: Number.isFinite(cuts[i + 1]) ? cuts[i + 1] : null,
+      count: members.length, meridian_med_mult: miss('loo_pred_usd'), starter_med_mult: miss('starter_pred_usd') };
+  });
   return {
-    as_of: asOf, floor_usd: snapshot.floor_usd, rows,
+    as_of: asOf, floor_usd: snapshot.floor_usd, rows, calibration: { points, bands },
     lanes: { watchlist: lanes.watchlist.map(p => p.slug), early: lanes.early.map(p => p.slug), live: lanes.live, excluded: lanes.excluded },
     integrity: { total: snapshot.protocols.length, watchlist: lanes.watchlist.length, early: lanes.early.length, live: lanes.live.length, excluded: lanes.excluded.length, ranked: rows.length, priced: priced.length, watchlist_covered: rows.filter(p => watch.has(p.slug)).length },
     models: {
